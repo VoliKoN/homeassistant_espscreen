@@ -38,7 +38,8 @@ jobs:
       - name: Is the preview current?
         id: preview
         run: |
-          version=$(sed -n 's|^FROM ghcr.io/esphome/esphome:||p' screen_manager/Dockerfile)
+          # The Dockerfile pins the image by digest too (esphome:<version>@sha256:...): pip wants the version alone.
+          version=$(sed -n 's|^FROM ghcr.io/esphome/esphome:\([^@]*\).*|\1|p' screen_manager/Dockerfile)
           python -m pip install --quiet "esphome==$version" PyYAML jinja2
           if python web/wasm/generate_renderer_manifest.py --check; then
             echo "current=true" >> "$GITHUB_OUTPUT"
