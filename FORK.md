@@ -18,6 +18,8 @@ State on 2026-12-22:
 - Since 2026-12-22 the app sets up new screens from this fork (section 3), so they get Hebrew without editing YAML.
 - A Hebrew firmware build is checked by `fork-hebrew-firmware.yml` (section 5), because upstream's CI builds only
   the default language.
+- `hebrew` also carries one upstream-worthy fix outside Hebrew: `components/smart_display/cover_tile.h` includes
+  `<cstdint>` (upstream's CI clang failed `tests/test_tall_tile.cpp` without it on 2026-12-22).
 
 No pull request has been opened upstream. Nevo decides if and when.
 
@@ -134,9 +136,9 @@ existed, which broke the fork's builds. Upstream may want this fix too.
   - Nevo's Docker install sets no `SCREEN_CHANNEL`, so the app never moves an existing screen's `ref:` by itself.
     With `SCREEN_CHANNEL: main` it would point screens at the fork's `main`, which has no Hebrew: don't set it.
 - Tests adapted to that: `tests/test_easy_package.py` and `tests/test_dev_channel.py` read `REPO`/`REF` instead of
-  upstream and main, `tests/test_release_lint.py` accepts any owner in `FONT_URL`, and
-  `tests/test_release_tool.py::TheCandidate::test_every_published_entry_fetches_from_the_candidate` is skipped (the
-  fork makes no releases).
+  upstream and main, `tests/test_release_lint.py` accepts any owner in `FONT_URL`, and two tests of
+  `tests/test_release_tool.py::TheCandidate` (`test_every_published_entry_fetches_from_the_candidate`,
+  `test_the_candidate_commit_is_head_with_the_entries_pointed`) are skipped: the fork makes no releases.
 - `screen_manager/config.yaml` keeps upstream's name ("Tessera Screen Manager (dev)") and version. A rename broke
   tests, so it was reverted.
 - `.github/workflows/fork-image.yml` publishes the image (section 4).
