@@ -6,11 +6,14 @@ import importlib.util
 import io
 from pathlib import Path
 import sys
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'screen_manager/app'))
+import camera_rtc  # noqa: E402
 import camera_source  # noqa: E402
+import frame_watch  # noqa: E402
 import live_stream  # noqa: E402
 from PIL import Image  # noqa: E402
 
@@ -29,34 +32,34 @@ class Picture:
 
 
 class FrameWatch(unittest.TestCase):
-    """Every decoded WebRTC frame before a screen gets it (camera_source.FrameWatch): corrupt ones left out, gaps in the
+    """Every decoded WebRTC frame before a screen gets it (frame_watch.FrameWatch): corrupt ones left out, gaps in the
     timestamps and flash frames counted, and one line every FRAME_REPORT_SECONDS when anything was."""
 
     def watch(self):
         self.now = [0.0]
-        return camera_source.FrameWatch('camera.porch', clock=lambda: self.now[0], brightness=lambda frame: frame.y)
+        return frame_watch.FrameWatch('camera.porch', clock=lambda: self.now[0], brightness=lambda frame: frame.y)
 
     def test_a_steady_stream_shows_every_frame_and_says_nothing(self):
         watch = self.watch()
         self.assertTrue(all(watch.feed(Picture(i * 6000, y=100 + (i % 3))) for i in range(30)))
-        self.now[0] = camera_source.FRAME_REPORT_SECONDS
+        self.now[0] = frame_watch.FRAME_REPORT_SECONDS
         self.assertIsNone(watch.line(), 'quiet while only frames came')
         self.assertEqual((watch.total['frames'], watch.total['gaps'], watch.total['flashes']), (30, 0, 0))
 
     def test_a_corrupt_frame_is_left_out_and_counted(self):
         watch = self.watch()
         self.assertTrue(watch.feed(Picture(0)))
-        with self.assertLogs(camera_source.LOG, 'INFO'):
+        with self.assertLogs(frame_watch.LOG, 'INFO'):
             self.assertFalse(watch.feed(Picture(6000, corrupt=True)))
         self.assertTrue(watch.feed(Picture(12000)))
-        self.now[0] = camera_source.FRAME_REPORT_SECONDS
+        self.now[0] = frame_watch.FRAME_REPORT_SECONDS
         self.assertIn('1 corrupt', watch.line())
 
     def test_a_flash_is_a_bright_frame_or_a_second_of_them_that_falls_back(self):
         watch = self.watch()
         for i, y in enumerate((80, 80, 80, 130, 81, 80)):
             if y == 81:
-                with self.assertLogs(camera_source.LOG, 'WARNING') as said:
+                with self.assertLogs(frame_watch.LOG, 'WARNING') as said:
                     watch.feed(Picture(i * 6000, y=y))
                 self.assertIn('flash at pts 18000, 1 frame(s)', said.output[0])
             else:
@@ -64,7 +67,7 @@ class FrameWatch(unittest.TestCase):
         self.assertEqual(watch.total['flashes'], 1)
         # Half a second of a brighter picture, as a camera's exposure jumps, then back.
         longer = self.watch()
-        with self.assertLogs(camera_source.LOG, 'WARNING') as said:
+        with self.assertLogs(frame_watch.LOG, 'WARNING') as said:
             for i, y in enumerate((70, 72, 71, 70, 110, 140, 150, 140, 120, 100, 80, 72, 71)):
                 longer.feed(Picture(i * 6000, y=y))
         self.assertEqual(longer.total['flashes'], 1)
@@ -88,18 +91,18 @@ class FrameWatch(unittest.TestCase):
         watch = self.watch()
         watch.feed(Picture(0, key=True))
         self.assertIsNone(watch.line(lost=3), 'not before its time')
-        self.now[0] = camera_source.FRAME_REPORT_SECONDS
+        self.now[0] = frame_watch.FRAME_REPORT_SECONDS
         told = watch.line(lost=5, nacks=4, plis=1, refused=2, stills=1)
         self.assertIn('1 frames (1 key)', told)
         self.assertIn('5 packets lost, 4 NACKs and 1 PLIs sent; 2 JPEGs the screen would refuse, 1 stills', told)
         self.assertNotIn('not turned', told)
-        self.now[0] += camera_source.FRAME_REPORT_SECONDS
+        self.now[0] += frame_watch.FRAME_REPORT_SECONDS
         self.assertIsNone(watch.line(lost=5, nacks=4, plis=1, refused=2, stills=1), 'nothing new: quiet')
         # Pictures for a turned glass that went upright (live_pictures.not_turned) are said when there are any.
-        self.now[0] += camera_source.FRAME_REPORT_SECONDS
+        self.now[0] += frame_watch.FRAME_REPORT_SECONDS
         told = watch.line(lost=5, nacks=4, plis=1, refused=2, stills=1, not_turned=3)
         self.assertIn('0 stills, 3 pictures not turned for a turned glass in', told)
-        self.now[0] = camera_source.FRAME_TOTALS_SECONDS
+        self.now[0] = frame_watch.FRAME_TOTALS_SECONDS
         self.assertIn('since the stream began', watch.line(lost=5))
 
     def test_the_brightness_of_a_real_frame(self):
@@ -109,8 +112,8 @@ class FrameWatch(unittest.TestCase):
             self.skipTest('PyAV is not installed here (the add-on image has it)')
         dark = av.VideoFrame.from_image(Image.new('RGB', (1280, 720), (20, 20, 20)))
         bright = av.VideoFrame.from_image(Image.new('RGB', (1280, 720), (240, 240, 240)))
-        self.assertLess(camera_source.luma(dark), 40)
-        self.assertGreater(camera_source.luma(bright), 200)
+        self.assertLess(frame_watch.luma(dark), 40)
+        self.assertGreater(frame_watch.luma(bright), 200)
 
 
 class FrameDump(unittest.TestCase):
@@ -129,16 +132,16 @@ class FrameDump(unittest.TestCase):
             return made
 
         async def run(folder):
-            dump = camera_source.FrameDump('camera.porch', folder=folder, most=6)
-            watch = camera_source.FrameWatch('camera.porch', dump=dump)
+            dump = frame_watch.FrameDump('camera.porch', folder=folder, most=6)
+            watch = frame_watch.FrameWatch('camera.porch', dump=dump)
             for i, grey in enumerate((60, 60, 60, 220, 60, 60, 60, 60)):
                 watch.feed(frame(i, grey))
             # A frame of 1080p is kept small.
-            self.assertEqual(dump.recent[-1].width, min(camera_source.FrameDump.THUMB_WIDTH, 64))
+            self.assertEqual(dump.recent[-1].width, min(frame_watch.FrameDump.THUMB_WIDTH, 64))
             await asyncio.sleep(0.5)  # the JPEGs are written in a thread
             return watch
 
-        with tempfile.TemporaryDirectory() as folder, self.assertLogs(camera_source.LOG, 'WARNING'):
+        with tempfile.TemporaryDirectory() as folder, self.assertLogs(frame_watch.LOG, 'WARNING'):
             watch = asyncio.run(run(folder))
             written = sorted(int(path.stem) for path in Path(folder).glob('camera_porch/*.jpg'))
         self.assertEqual(watch.total['flashes'], 1)
@@ -153,11 +156,11 @@ class FrameDump(unittest.TestCase):
 
 
 class Lag(unittest.TestCase):
-    """How far a camera's pictures come behind the camera (camera_source.Lag): this host's clock against the frames'."""
+    """How far a camera's pictures come behind the camera (camera_rtc.Lag): this host's clock against the frames'."""
 
     def test_pictures_that_keep_up_are_not_behind_and_a_backlog_is(self):
         now = [100.0]
-        lag = camera_source.Lag(clock=lambda: now[0])
+        lag = camera_rtc.Lag(clock=lambda: now[0])
         for i in range(10):  # 10 a second, as the camera makes them
             now[0] = 100.0 + i / 10
             self.assertAlmostEqual(lag.feed(i / 10), 0.0)
@@ -168,7 +171,7 @@ class Lag(unittest.TestCase):
 
     def test_a_jump_of_the_cameras_clock_starts_the_count_again(self):
         now = [0.0]
-        lag = camera_source.Lag(clock=lambda: now[0])
+        lag = camera_rtc.Lag(clock=lambda: now[0])
         lag.feed(0.0)
         now[0] = 1.0
         self.assertEqual(lag.feed(50.0), 0.0)  # timestamps leapt ahead (a new key frame): the new origin
@@ -177,12 +180,12 @@ class Lag(unittest.TestCase):
 
     def test_it_reports_once_a_minute_with_the_average_and_the_most(self):
         now = [0.0]
-        lag = camera_source.Lag(clock=lambda: now[0])
+        lag = camera_rtc.Lag(clock=lambda: now[0])
         lag.feed(0.0)
         now[0] = 2.0
         lag.feed(1.0)  # one second behind
         self.assertIsNone(lag.report())
-        now[0] = camera_source.LAG_REPORT_SECONDS
+        now[0] = camera_rtc.LAG_REPORT_SECONDS
         average, most, pictures = lag.report()
         self.assertEqual(pictures, 2)
         self.assertAlmostEqual(most, 1.0)
@@ -225,6 +228,80 @@ class WaitForWebRTC(unittest.TestCase):
 
         asyncio.run(main())
 
+    def test_the_first_try_again_comes_sooner_for_a_camera_slow_to_wake(self):
+        """A camera whose first WebRTC session gave no frame (a battery doorbell still waking) gets its second try after
+        WEBRTC_FIRST_RETRY_SECONDS, and only the tries after that wait WEBRTC_RETRY_SECONDS."""
+        async def main():
+            started = []
+
+            async def fetch(entity):
+                return jpeg(64, 36)
+
+            source = camera_source.Source(live_stream.LiveFeed(fetch, None, lambda e: True), 'camera.door', True)
+            source.viewers = 1
+
+            async def rtc(kinds, take, keep, quiet=False):
+                started.append(asyncio.get_running_loop().time())
+                if len(started) < 3:
+                    return False
+                await take('video', object())
+                return True
+            source.rtc = rtc
+            saved = (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS,
+                     camera_source.webrtc_here)
+            (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS,
+             camera_source.webrtc_here) = 0.6, 0.1, lambda: True
+            try:
+                await source.run()
+            finally:
+                (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS,
+                 camera_source.webrtc_here) = saved
+            return started
+
+        started = asyncio.run(main())
+        self.assertEqual(len(started), 3)
+        first_wait, second_wait = started[1] - started[0], started[2] - started[1]
+        self.assertLess(first_wait, 0.4)
+        self.assertGreaterEqual(second_wait, 0.55)
+
+    def test_the_sooner_try_comes_once_each_time_the_camera_is_opened(self):
+        """The short wait is the first try again of each opening (a ring opens the doorbell's page), never a loop of
+        short tries: a camera that stays on its snapshots waits WEBRTC_RETRY_SECONDS after that, and the next opening
+        starts with the short wait again (GitHub #494)."""
+        async def main():
+            waits = []
+
+            async def fetch(entity):
+                return jpeg(64, 36)
+
+            source = camera_source.Source(live_stream.LiveFeed(fetch, None, lambda e: True), 'camera.door', True)
+            source.viewers = 1
+            tries = []
+
+            async def rtc(kinds, take, keep, quiet=False):
+                tries.append(asyncio.get_running_loop().time())
+                if len(tries) % 3:
+                    return False
+                await take('video', object())
+                return True
+            source.rtc = rtc
+
+            async def snapshots(until=None, stop=None):
+                if until is not None:
+                    waits.append(round(until - time.monotonic(), 1))
+                return True
+            source.snapshots = snapshots
+            saved = (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS, camera_source.webrtc_here)
+            (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS, camera_source.webrtc_here) = 60, 5, lambda: True
+            try:
+                await source.run()  # the page opens: two sessions without a frame, the third plays
+                await source.run()  # it opens again
+            finally:
+                (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS, camera_source.webrtc_here) = saved
+            return waits
+
+        self.assertEqual(asyncio.run(main()), [5, 60, 5, 60])
+
     def test_a_camera_on_its_snapshots_tries_webrtc_again_and_says_once_that_it_works(self):
         """A camera whose WebRTC gave no frame (its privacy mode, a go2rtc that was away) sends its snapshots and tries
         WebRTC again every WEBRTC_RETRY_SECONDS while it is watched, its snapshots going on meanwhile; only the first
@@ -247,13 +324,16 @@ class WaitForWebRTC(unittest.TestCase):
                 await take('video', object())
                 return True
             source.rtc = rtc
-            saved = camera_source.WEBRTC_RETRY_SECONDS, camera_source.webrtc_here
-            camera_source.WEBRTC_RETRY_SECONDS, camera_source.webrtc_here = 0.3, lambda: True
+            saved = (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS,
+                     camera_source.webrtc_here)
+            (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS,
+             camera_source.webrtc_here) = 0.3, 0.3, lambda: True
             try:
                 with self.assertLogs('camera_source', 'INFO') as logged:
                     await source.run()
             finally:
-                camera_source.WEBRTC_RETRY_SECONDS, camera_source.webrtc_here = saved
+                (camera_source.WEBRTC_RETRY_SECONDS, camera_source.WEBRTC_FIRST_RETRY_SECONDS,
+                 camera_source.webrtc_here) = saved
             return fetched, quiet_asked, logged.output, source
 
         fetched, quiet_asked, output, source = asyncio.run(main())
@@ -331,7 +411,7 @@ class WaitForWebRTC(unittest.TestCase):
         gave, offering, refused, output = asyncio.run(main())
         self.assertFalse(gave)
         # The offer goes out at once (no STUN server to wait for, about five seconds before), and the refusal ends the
-        # session at once, not after WEBRTC_FIRST_SECONDS.
+        # session at once, not after camera_rtc.FIRST_SECONDS.
         self.assertLess(offering, 1.5)
         self.assertLess(refused, 1.5)
         self.assertTrue(any('Camera does not support WebRTC' in line for line in output), output)

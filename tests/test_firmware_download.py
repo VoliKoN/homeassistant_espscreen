@@ -8,13 +8,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'screen_manager/app'))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from firmware import Firmware  # noqa: E402
 
 HAS_AIOHTTP = importlib.util.find_spec('aiohttp') is not None
 if HAS_AIOHTTP:
     from aiohttp.test_utils import TestClient, TestServer
-    from server import Manager, create_app
+    from manager import Manager
+    from server import create_app
     from test_screen_owned_settings import fake_ha
 
 PROFILE = {'board': 'cyd', 'name': 'kitchen', 'friendly_name': 'Kitchen', 'wifi_ssid': 'ssid', 'wifi_password': 'password'}
@@ -59,10 +59,10 @@ class DownloadChecks(unittest.TestCase):
     def test_the_download_target_is_checked_before_anything_is_written(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Firmware(Path(tmp) / 'esphome', Path(tmp) / 'data')
-            with patch('firmware.shutil.which', return_value=None):
+            with patch('shutil.which', return_value=None):
                 with self.assertRaisesRegex(ValueError, 'ESPHome CLI is missing'):
                     f.install({**PROFILE, 'target': 'download'})
-            with patch('firmware.shutil.which', return_value='/usr/bin/esphome'):
+            with patch('shutil.which', return_value='/usr/bin/esphome'):
                 f.task = Mock(done=lambda: False)
                 with self.assertRaisesRegex(ValueError, 'already running'):
                     f.install({**PROFILE, 'target': 'download'})

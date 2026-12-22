@@ -1,5 +1,6 @@
 // The main loop at the task watchdog (loop_record.h says why): the watchdog's hook keeps the main loop's stack, the
 // next boot logs it.
+// Its test: tests/test_loop_record.cpp.
 #include "loop_record.h"
 #include "esphome/core/defines.h"
 #ifdef USE_ESP32
@@ -31,6 +32,7 @@ struct Record {
   uint32_t timer_count;
   uint32_t timer_at[MOST_TIMER];
 };
+
 __NOINIT_ATTR Record record;
 
 bool is_code(uint32_t word) { return esp_ptr_executable(reinterpret_cast<const void *>(word)); }
@@ -104,7 +106,8 @@ extern "C" void esp_task_wdt_isr_user_handler(void) {
 #endif
   loop_record::record.running = running;
   loop_record::record.stack_words = static_cast<uint32_t>(end - from);
-  loop_record::record.count = loop_record::scan(from, end, loop_record::record.at, loop_record::MOST, loop_record::is_code);
+  loop_record::record.count =
+      loop_record::scan(from, end, loop_record::record.at, loop_record::MOST, loop_record::is_code);
   // The esp_timer task the same way. eTaskGetState takes the kernel's lock as the interrupt's own critical sections do.
   loop_record::record.timer_state = 0;
   loop_record::record.timer_count = 0;

@@ -1,4 +1,4 @@
-"""A board Home Assistant already has, flashed again under a new name (app 0.4.96, server.py known_board).
+"""A board Home Assistant already has, flashed again under a new name (app 0.4.96, manager/pairing.py known_board).
 
 Home Assistant keeps one ESPHome device per board, keyed on its MAC: a board flashed with a new profile cannot be added
 while its old device is there (the discovery aborts with already_configured, and Home Assistant then asks the old
@@ -15,14 +15,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'screen_manager/app'))
-sys.path.insert(0, str(ROOT / 'tests'))
 
 HAS_AIOHTTP = importlib.util.find_spec('aiohttp') is not None
 if HAS_AIOHTTP:
     from aiohttp.test_utils import TestClient, TestServer
     from firmware import Firmware
     from manager_fixtures import with_screen_grid
-    from server import Manager, create_app
+    from manager import Manager
+    from server import create_app
     from test_screen_owned_settings import fake_ha
 
 MAC = 'aa:bb:cc:dd:ee:ff'
@@ -71,6 +71,8 @@ class AKnownBoard(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((known['known'], known['name'], known['device_ids'], known['entries']),
                              (True, 'tablet', ['d-cam', 'd-old'], ['E-other', 'E1']))
             self.assertEqual(manager.known_board(MAC.upper())['name'], 'tablet')
+            # No screen of the app's: no profile to install it again from in New screen (Firmware & USB has none either).
+            self.assertIsNone(known['file'])
             self.assertIsNone(manager.known_board('11:22:33:44:55:67'))
             # Nothing that is not a MAC is looked up: the page sends what esptool read, nothing else.
             self.assertIsNone(manager.known_board('../etc/passwd'))
