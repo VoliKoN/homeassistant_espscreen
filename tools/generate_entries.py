@@ -27,6 +27,8 @@ ROOT = profiles.ROOT
 # Fork only (hebrew-screen): screens build from this fork. Everything below that names the repository reads it here.
 REPO = 'https://github.com/VoliKoN/homeassistant_espscreen'
 RAW = REPO.replace('https://github.com/', 'https://raw.githubusercontent.com/')
+# And from its hebrew-screen branch, unless a screen's own YAML names another (GITHUB_REF).
+REF = 'hebrew-screen'
 
 
 def components(board):
@@ -57,7 +59,7 @@ def package_entry(board):
 substitutions:
   # The branch the components and the fonts come from: main, or dev for a screen of the app's dev channel, which
   # writes GITHUB_REF into the screen's own YAML next to the `ref:` of this package (docs/RELEASING.md, "Testing dev").
-  GITHUB_REF: "main"
+  GITHUB_REF: "{REF}"
   FONT_DIR: "{RAW}/${{GITHUB_REF}}/fonts"
 
 packages:

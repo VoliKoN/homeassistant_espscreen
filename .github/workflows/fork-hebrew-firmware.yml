@@ -1,0 +1,52 @@
+# Fork only, not for upstream: builds a screen in Hebrew. CI's own firmware builds use the default language, so they
+# never build the Hebrew letters (fonts/NotoSansHebrew-*) or LVGL's BiDi (packages/core.yaml, LVGL_BIDI). This builds
+# them on the ESPHome of the add-on (screen_manager/Dockerfile) for a board with 16 MB of flash and for the CYD, whose
+# 4 MB are the tightest.
+name: Hebrew firmware
+
+on:
+  push:
+    branches: [hebrew-screen]
+    paths: ["packages/**", "components/**", "fonts/**", ".github/workflows/fork-hebrew-firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-hebrew-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: hebrew (${{ matrix.board }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [guition, cyd]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: ESPHome of the add-on
+        run: python -m pip install --quiet "esphome==$(sed -n 's|^FROM ghcr.io/esphome/esphome:\([^@]*\).*|\1|p' screen_manager/Dockerfile)"
+      - name: A Hebrew screen
+        run: |
+          cat > checkout/secrets.yaml <<'EOF'
+          wifi_ssid: "check-wifi"
+          wifi_password: "check-wifi-password"
+          api_encryption_key: "Y2hlY2stYnVpbGQtcGxhY2Vob2xkZXIta2V5LTMyYnk="
+          ota_password: "check-build-ota-password-0000000"
+          ap_password: "check-ap-passwd0"
+          EOF
+          sed 's|^substitutions:|substitutions:\n  LANGUAGE: "he"|' checkout/${{ matrix.board }}.yaml > checkout/hebrew-${{ matrix.board }}.yaml
+          grep -q 'LANGUAGE: "he"' checkout/hebrew-${{ matrix.board }}.yaml
+      - name: Configuration
+        run: |
+          esphome config checkout/hebrew-${{ matrix.board }}.yaml > config.txt
+          grep -q 'NotoSansHebrew' config.txt && grep -q 'LV_USE_BIDI=1' config.txt
+      - name: Build
+        run: esphome compile checkout/hebrew-${{ matrix.board }}.yaml

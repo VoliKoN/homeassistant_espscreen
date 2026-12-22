@@ -122,7 +122,9 @@ list of its own in both places, letters the text font (Roboto) has.
 Hebrew is the one script Roboto lacks. Its letters (`SCRIPT_GLYPHS_HEBREW`, with the maqaf, geresh, gershayim and ₪) come
 from `fonts/NotoSansHebrew-400/500/700.ttf`, Noto Sans Hebrew cut to those letters at each Roboto weight, and every text
 font names that file as its last extra with the glyphs `"${SCRIPT_GLYPHS_NOTO}"`, empty unless the screen is built in
-Hebrew. The same `LANGUAGE` turns on LVGL's BiDi (`LVGL_BIDI`, the build flag `LV_USE_BIDI`), which orders each label by
+Hebrew. A tile's name takes the weight its look gives it (`TILE_NAME_FONT_FILE`), and the look names its Hebrew at that weight
+(`TILE_NAME_HEBREW_FONT_FILE`); a look or feature that adds a text font of its own (`large-title.yaml`) adds the same
+extra. The same `LANGUAGE` turns on LVGL's BiDi (`LVGL_BIDI`, the build flag `LV_USE_BIDI`), which orders each label by
 its first strong letter: a Hebrew name reads right to left, an English one stays left to right, and only a Hebrew screen
 pays for it. LVGL does not join or reshape letters, which Hebrew doesn't need but Arabic and Persian do. The app drops
 niqqud (the vowel points), which the fonts don't carry.
@@ -140,13 +142,22 @@ niqqud (the vowel points), which the fonts don't carry.
 
 ### Plurals
 
+A language's `_meta.plural` names its rule. The languages column names every language ESP Screens has
+(`screen_manager/translations/`), and after them, in italics, languages that would take the same rule.
+
 | Rule | Languages | Forms |
 | --- | --- | --- |
-| `one_other` | English, Dutch, German, Italian, Spanish, Portuguese (Portugal), the Nordic languages | one \| other: `1 hour ago \| {n} hours ago` |
-| `one_upto_1` | French, Brazilian Portuguese | the first form for 0 and 1 |
+| `one_other` | English (US and UK), Dutch, German, Hebrew, Hungarian, Italian, Portuguese, Spanish; _the Nordic languages_ | one \| other: `1 hour ago \| {n} hours ago` |
+| `one_upto_1` | French; _Brazilian Portuguese_ | the first form for 0 and 1 |
 | `slavic_pl` | Polish | one \| few (2-4, 22-24, ...) \| many |
-| `east_slavic` | Russian, Ukrainian | one \| few \| many |
-| `none` | Chinese, Japanese, Korean | one form |
+| `east_slavic` | Russian; _Ukrainian_ | one \| few \| many |
+| `none` | _Chinese, Japanese, Korean_ | one form |
+
+The rules are written four times, each where it runs: `PLURAL_RULES` in `components/smart_display/screen_text_gen.py`
+(the screens, as C++), `PLURAL` in `screen_manager/app/i18n.py`, `PLURAL_RULES` in `web/src/i18n.ts`, and the number of
+forms of each in `FORMS` of `tools/i18n.py`. `tests/test_language_region.py` holds them to one another: the same names,
+the same form for every number from -30 to 130, and as many forms as `FORMS` says; and it fails when this table leaves
+out a language file from the row of its rule.
 
 ### The `_meta` block
 
@@ -190,7 +201,9 @@ firmware update.
 - **Before a release:**
   - `python3 tools/i18n.py check`: keys, placeholders, plurals, letters the screens can't draw, long screen texts.
   - `python3 tools/i18n.py lint`: English left in the firmware's code. What stays English on purpose is listed in
-    `LINT_KEEP`, with the reason.
+    `LINT_KEEP`, with the reason. Words that only a log line says live in a log-only header, a file whose name ends
+    in `_log.h` (such as `redraw_log.h`, why every card is drawn again), which the lint leaves out by rule. Such a
+    header knows nothing that draws or translates, and `tests/test_log_words.py` holds it to that.
   - `python3 tools/i18n.py header --check`.
 - **Refreshing the words from Home Assistant and the calendar:**
 
@@ -203,7 +216,7 @@ firmware update.
   add its code to `HA_LANGUAGES` in `tools/i18n.py` and run `cldr --write` for its clock and numbers.
 - **What stays English everywhere:**
   - the names of the screens' own entities in Home Assistant (renaming one gives it a new entity id). The add-on
-    also finds a screen by the names of its diagnostic entities (`NAME_*` in `screen_manager/app/core.py`: Tile
+    also finds a screen by the names of its diagnostic entities (`NAME_*` in `screen_manager/app/core/screens.py`: Tile
     settings, Screen firmware, Device name, Screen board, ...). If one must change, keep the old name in its
     `NAME_*` pair, and for Tile settings `Manager.follow_renamed_inboxes` as well, since the stored layouts are
     keyed by its entity id. A new unit or device class for an existing sensor needs a new entity, because Home

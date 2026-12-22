@@ -1,7 +1,7 @@
 # The VoliKoN fork: handover
 
 Everything a new Claude session (or a person) needs to continue this fork without the conversations it came from.
-Last written 2026-11-23. CLAUDE.md has the short rules; this file has the detail.
+Last written 2026-12-22. CLAUDE.md has the short rules; this file has the detail.
 
 ## 1. Purpose and status
 
@@ -9,17 +9,15 @@ The fork adds **Hebrew** to Tessera (ESP Screens): the screens draw Hebrew right
 translated, and the editor's UI turns right to left in Hebrew. Nevo runs the `hebrew-screen` branch on a Guition
 screen. He confirmed on 2026-10-27 that the screen, the editor and the firmware preview all work.
 
-State on 2026-11-23:
+State on 2026-12-22:
 
-- `hebrew` is upstream `dev` as of about 2026-11-09 (app 0.4.97) with the Hebrew work merged in.
+- `hebrew` is upstream `dev` of 2026-12-22 (after the 0.4.124 release) with the Hebrew work merged in.
 - `hebrew-screen` is `hebrew` plus the fork-only changes, and its image is published (section 4).
-- `main` mirrors upstream `main` 0.4.97, plus the handover files.
-- **The fork is behind upstream**: on 2026-11-23 upstream `dev` was about 390 commits ahead of `hebrew`, and upstream
-  `main` about 395 ahead of the fork's `main` (upstream released 0.4.101 meanwhile). Use the `sync-upstream` skill.
-- The last full CI run on `hebrew-screen` passed (2026-11-09, run 42684543060). That covered the checks, every board
-  on the add-on's ESPHome, and every board on the packages' `min_version`. The newest-ESPHome job failed on 5
-  ESP32-P4 boards because of upstream's `esp_audio_stack` and ESPHome 2026.10.2. That job is warn-only and not
-  ours (section 5).
+- `main` mirrors upstream `main` 0.4.124, plus the handover files.
+- The 2026-12-22 sync brought in about 1,380 upstream commits. 1,453 new Hebrew texts were translated (a draft).
+- Since 2026-12-22 the app sets up new screens from this fork (section 3), so they get Hebrew without editing YAML.
+- A Hebrew firmware build is checked by `fork-hebrew-firmware.yml` (section 5), because upstream's CI builds only
+  the default language.
 
 No pull request has been opened upstream. Nevo decides if and when.
 
@@ -30,7 +28,7 @@ letters and LVGL's BiDi, so no other screen pays any flash.
 
 ### Firmware
 
-- `packages/core.yaml`:
+- `packages/core.yaml` (and `packages/features/large-title.yaml`, the large fonts of the 7-inch boards and up):
   - `SCRIPT_GLYPHS_HEBREW` holds the 27 letters plus maqaf, geresh, gershayim and ₪.
   - `SCRIPT_GLYPHS_NOTO` is `SCRIPT_GLYPHS_HEBREW` when `LANGUAGE.split("-")[0]` is `he`, otherwise empty.
   - `LVGL_BIDI` is 1 or 0 by the same test.
@@ -38,7 +36,11 @@ letters and LVGL's BiDi, so no other screen pays any flash.
     takes its direction from its first strong letter, so Hebrew reads right to left and English left to right.
   - The five text fonts (headline, watch_value, label, sublabel, sublabel_big) each get one more `extras` entry:
     `${FONT_DIR}/NotoSansHebrew-<weight>.ttf` with `glyphs: ["${SCRIPT_GLYPHS_NOTO}"]`, at Roboto's weight for
-    that font (400, 500 or 700).
+    that font (400, 500 or 700). The tile-name font (`label`) takes its Roboto weight from the look
+    (`TILE_NAME_FONT_FILE`), so its Hebrew comes from `TILE_NAME_HEBREW_FONT_FILE`, set beside it in
+    `packages/looks/standard.yaml` (700) and `compact.yaml` (500).
+  - A new text font upstream adds needs the same extra. `tests/test_script_glyphs.py` checks the five in core.yaml;
+    check `grep -rl 'SCRIPT_GLYPHS}"' packages` for fonts in other files after every sync.
 - `fonts/NotoSansHebrew-400/500/700.ttf` are subsets of about 5 KB each, cut to exactly those letters, with
   `fonts/NotoSansHebrew-OFL.txt` as the licence.
   - To rebuild them, take Noto Sans Hebrew (OFL, Google Fonts) at weights 400, 500 and 700, for example with
@@ -50,16 +52,18 @@ letters and LVGL's BiDi, so no other screen pays any flash.
 
 ### App (screen_manager)
 
-- `screen_manager/app/header_bar.py` adds a `'hebrew'` entry to `SCRIPT_GLYPHS`. `clean_text` drops characters the
+- `screen_manager/app/drawn_text.py` adds a `'hebrew'` entry to `SCRIPT_GLYPHS` (it lived in `header_bar.py`
+  before; `header_bar` re-exports it). `clean_text` drops characters the
   screen's fonts lack, and drops niqqud.
 - `screen_manager/translations/he.json`:
-  - It covers every text, about 3,550 on 2026-11-09.
+  - It covers every text, about 4,880 on 2026-12-22.
   - Its `_meta` is `name` עברית, `english` Hebrew, `script` hebrew, `plural` one_other, `clock` 24, and `checked`
     false.
   - It is a machine-made draft. `checked` stays false until a Hebrew speaker reviews it all.
   - The scripts that first assembled it are gone, so **the JSON file itself is the source**.
 - `screen_manager/CHANGELOG.md` has Hebrew lines under `## Unreleased`.
-- `docs/TRANSLATING.md` has a Hebrew row and a paragraph on how the letters get in.
+- `docs/TRANSLATING.md` has a Hebrew row, a paragraph on how the letters get in, and Hebrew in the `one_other` row
+  of "Plurals" (a test reads that row).
 
 ### Editor (web/)
 
@@ -70,20 +74,26 @@ letters and LVGL's BiDi, so no other screen pays any flash.
   the direction.
 - CSS across `web/src` moved to logical properties: `inset-inline-*`, `margin-inline-*`, `padding-inline-*`,
   `text-align: start/end`. A new style must use logical properties too, or it breaks in RTL.
+- The physical-to-logical conversion can be redone after a sync with a small script: in every `.css` file and every
+  `<style>` block and static `style=""` attribute of `web/src`, turn `margin-left/right`, `padding-left/right`,
+  `border-left/right`, the corner radii, `float`, `clear`, `text-align: left/right` and `left:`/`right:` into their
+  logical forms, but leave `left`/`right` alone in a rule that also uses `translate` (centring with `left: 50%` and
+  `translateX(-50%)` must stay physical). Positions set from JavaScript stay physical.
 - `web/src/components/ui/Icon.vue` gives directional icons (arrows, chevrons, undo, redo, dock-left) the class
-  `ui-icon-dir`. `app.css` mirrors that class in RTL with `.ui-icon-dir:dir(rtl)`.
-- `Sidebar.vue` and `Drawer.vue` measure resizing from the opposite edge in RTL and swap the arrow keys.
+  `ui-icon-dir`. `web/src/styles/app.css` mirrors that class in RTL with `.ui-icon-dir:dir(rtl)`, next to the
+  `.glass-ltr` rule below. (A merge once dropped both rules silently: check they are still there after a sync.)
+- `Sidebar.vue` (and `Drawer.vue`, if upstream still has it) measure resizing from the opposite edge in RTL and swap the arrow keys.
 - **Screen mockups stay LTR.** They are marked `dir="ltr"` with class `glass-ltr`, and `.glass-ltr :where(*)`
   sets `unicode-bidi: plaintext` so each label orders itself, as on the real screen. That covers:
-  - DevicePage, FirmwarePreview, PageMap and HomeView
-  - AlertsView, the events AlertWizard, DoorbellView, SaverGlass and TileAnchor
+  - DevicePage, FirmwarePreview, PageMap, AlertsView, the events AlertWizard, DoorbellView, SaverGlass and TileAnchor
   - A new mockup needs the same marking.
 - The editor build output `screen_manager/app/static/` is committed with every `web/src` change.
 
 ### Firmware preview (WASM)
 
 - `web/wasm/lv_conf.h` defines `LV_USE_BIDI 1` and `LV_BIDI_BASE_DIR_DEF LV_BASE_DIR_AUTO`.
-- `web/wasm/generate_host_ui.py` sets `SCRIPT_GLYPHS_NOTO` to the Hebrew letters, so the preview always has them.
+- `web/wasm/preview_profiles.py` (`drawn()`) sets `SCRIPT_GLYPHS_NOTO` to the Hebrew letters, so the preview always
+  has them (it was in `generate_host_ui.py` before upstream split it).
 - CI's `preview.yml` rebuilds the WASM and commits it back as "Firmware preview: rebuilt for <sha>". It runs on a
   push to any branch that touches packages, components, fonts, web/wasm or `en.json`.
   - **Always pull before the next push.**
@@ -104,27 +114,38 @@ letters and LVGL's BiDi, so no other screen pays any flash.
 `.github/workflows/ci.yml` has a cache key fix: the firmware caches include `${{ env.ImageOS }}` and the exact
 Python version (`steps.python.outputs.python-version`). The cached CMake build stores the absolute path of ninja
 under the hosted Python. When GitHub moved runners to a new image, the old cache pointed at a path that no longer
-existed, which broke the fork's nightly builds. Upstream may want this fix too.
+existed, which broke the fork's builds. Upstream may want this fix too.
 
 ## 3. Fork-only changes (branch `hebrew-screen`)
 
-- `tools/generate_entries.py` has `REPO = 'https://github.com/VoliKoN/homeassistant_espscreen'` and builds `RAW`
-  and `FONT_DIR` from it. `packages/*.yaml` and `checkout/*.yaml` are regenerated from it.
+- `tools/generate_entries.py` has `REPO = 'https://github.com/VoliKoN/homeassistant_espscreen'` and
+  `REF = 'hebrew-screen'`, and builds `RAW`, `FONT_DIR` and the default `GITHUB_REF` from them. `packages/*.yaml` and
+  `checkout/*.yaml` are regenerated from it.
   - After every merge of `hebrew`, run `python3 tools/generate_entries.py`. The merge brings upstream's URLs back.
-- `tests/test_easy_package.py` reads `generate_entries.REPO` and `RAW` instead of hard-coding upstream.
-  `tests/test_release_lint.py` accepts any owner in `FONT_URL`.
+  - `packages/bridge.yaml` is not generated: it is kept by hand with the fork's URL and `GITHUB_REF: "hebrew-screen"`.
+- **New screens build from this fork** (`screen_manager/app/core/release.py`):
+  - `REPO` is the fork and `REF` is `hebrew-screen`. A screen set up in the app gets `url:` the fork and `ref:`
+    hebrew-screen, so it has the Hebrew letters with no hand editing. The bridge (`firmware/bridge.py`) does the same.
+  - `UPSTREAM` keeps upstream's URL for what only upstream has: its release assets, the ESP-IDF constraints
+    (`firmware/environment.py`) and the prebuilt build caches (`build_cache.py`).
+  - `from_repo(url)` accepts either address, so a screen whose YAML still names upstream is still one of the app's own
+    (`firmware/profile_yaml.py`, `firmware/edits.py`).
+  - `our_ref()` and the ref line of `set_branch` accept `hebrew-screen`, the app's own branch.
+  - Nevo's Docker install sets no `SCREEN_CHANNEL`, so the app never moves an existing screen's `ref:` by itself.
+    With `SCREEN_CHANNEL: main` it would point screens at the fork's `main`, which has no Hebrew: don't set it.
+- Tests adapted to that: `tests/test_easy_package.py` and `tests/test_dev_channel.py` read `REPO`/`REF` instead of
+  upstream and main, `tests/test_release_lint.py` accepts any owner in `FONT_URL`, and
+  `tests/test_release_tool.py::TheCandidate::test_every_published_entry_fetches_from_the_candidate` is skipped (the
+  fork makes no releases).
 - `screen_manager/config.yaml` keeps upstream's name ("Tessera Screen Manager (dev)") and version. A rename broke
   tests, so it was reverted.
 - `.github/workflows/fork-image.yml` publishes the image (section 4).
 - `.github/workflows/preview.yml` gets `actions: write`. When it rebuilt a stale preview on `hebrew-screen`, it
   starts `fork-image.yml` with `gh workflow run`, because a push made with `GITHUB_TOKEN` starts no workflow.
-- **Known gap:** `screen_manager/app/core.py` `REPO` still names upstream.
-  - A screen set up anew from the app writes `url: <upstream>` into the screen's YAML, with `ref:` main (or
-    `SCREEN_CHANNEL`).
-  - Upstream main has no Hebrew, so such a screen builds without the Hebrew letters until its YAML points at this
-    fork and `hebrew-screen`.
-  - Nevo's existing screen works, so check its YAML on the Pi before changing anything.
-  - The fix would be fork-only: `REPO` in `core.py`, plus `hebrew-screen` as an accepted channel.
+- `.github/workflows/fork-hebrew-firmware.yml` builds the Guition and the CYD with `LANGUAGE: "he"` on the add-on's
+  ESPHome (section 5).
+- Upstream's AGENTS.md says packages must fetch a commit or a release, never a branch. The fork knowingly breaks that
+  rule: its screens follow `hebrew-screen`, so a push there reaches them at their next build.
 
 ## 4. How Nevo runs it
 
@@ -166,17 +187,16 @@ Update on the Pi: `docker compose pull && docker compose up -d`.
 
 ## 5. CI on the fork
 
-- `ci.yml` runs on a push to `main`, nightly on `main` (02:00 UTC), and by hand. To test another branch, run
-  `gh workflow run ci.yml --ref hebrew-screen`, then `gh run list --branch hebrew-screen`.
-- It has four jobs: `checks`, `firmware (add-on)`, `firmware (min_version)` and `firmware (latest)`.
-  - `checks` takes about half an hour.
-  - **`firmware (add-on)` takes about 3.5 to 4 hours on a cold cache**, with a 240-minute limit. That is every board,
-    on the ESPHome of `screen_manager/Dockerfile`, the one that matters for the Pi.
-  - `firmware (latest)` is warn-only. On 2026-11-09 it failed on the 5 P4 boards (tab5, wavesharep4, wavesharep47b,
-    wavesharep47, waveshare101): `components/esp_audio_stack/audio_core_ring_buffer_caps.h` uses `this->handle_`,
-    and ESPHome 2026.10.2 made that a method. That is upstream's code, so leave it to upstream and check whether a
-    later sync fixed it.
-- Forks start with scheduled workflows disabled. They were enabled on this fork.
+- `ci.yml` runs on a push to `main` and by hand, with no nightly build. By hand
+  (`gh workflow run ci.yml --ref hebrew-screen`) it runs the `checks` job and the `firmware (sample)` job: the four
+  boards of `SAMPLE` in `tools/profiles.py`. A push to `main` builds every board, which takes three to four hours.
+  Everything builds with the app's ESPHome alone; the old `min_version` and newest-ESPHome jobs are gone.
+- None of upstream's CI builds a screen in Hebrew. `fork-hebrew-firmware.yml` does: the Guition (16 MB) and the CYD
+  (4 MB, the tightest flash) with `LANGUAGE: "he"`, on a push to `hebrew-screen` that touches packages, components or
+  fonts, or by hand (`gh workflow run fork-hebrew-firmware.yml --ref hebrew-screen`).
+- `preview.yml` now hands its commit to `web/wasm/land.py`, which lands it on the branch's current head.
+- A Claude cloud session cannot compile firmware: the ESP-IDF download host (dl.espressif.com) is blocked there.
+  `esphome config` works locally and catches YAML and substitution errors; the compile itself is CI's.
 - GitHub rejects a workflow with a duplicate YAML key, which PyYAML accepts silently. Before pushing a workflow edit,
   load it with a duplicate-key-checking loader (a 10-line `yaml.SafeLoader` subclass whose `construct_mapping`
   raises on repeats).
@@ -195,9 +215,18 @@ What is blocked:
 - `ghcr.io`. So the published image can't be pulled or inspected from a session.
 - User-level API paths, such as package visibility, and branch deletion through the API.
 - The Emscripten download host. Let CI's `preview.yml` rebuild the preview.
+- The ESP-IDF download host. `esphome config` works, `esphome compile` doesn't.
 
-Local Python tests: `tests/test_pictures.py` fails 6 tests in the cloud container on clean upstream too. That is an
-environment quirk, and it passes in CI. Run the editor with `cd web && npm ci && npm test && npm run build`.
+Local Python tests: in the cloud container about 16 tests fail and 41 error on clean upstream `dev` too (no C
+toolchain for some, `tests/test_pictures.py`, `test_storage_link.py`, `test_progressive.py`, `test_fat_volume.py`).
+Compare against a worktree of `upstream/dev` before you blame the fork. `test_layout_audit.py` and
+`test_plugin_module.py::SameNumber` fail until `preview.yml` has rebuilt the preview. Install `aiohttp` and
+`pytest-xdist`, then `python3 -m pytest tests -q -n 2 --deselect tests/test_pictures.py`. Run the editor with
+`cd web && npm ci && npm test && npm run build`.
+
+To look at the editor in Hebrew: start the app with `SCREEN_DEV=1 HA_TOKEN_FILE=<any file> SCREEN_DATA=<empty dir>
+HA_API=http://127.0.0.1:9/api python3 server.py` in `screen_manager/app` (it serves without a Home Assistant), and
+open http://127.0.0.1:8099/ with Playwright at locale `he-IL`.
 
 ## 7. Open items and ideas
 
@@ -205,8 +234,7 @@ Still with Nevo:
 - **Old branches**: delete `ci-hebrew-long` and `ci-baseline-dev`.
 
 To do:
-- **Sync with upstream**: about 390 commits behind on 2026-11-23. Use `.claude/skills/sync-upstream`.
-- **Fix the `core.py` `REPO` gap** described in section 3, if new screens are to be set up from the fork's app.
+- **Sync with upstream** now and then. Use `.claude/skills/sync-upstream`.
 
 Waiting for Nevo:
 - **RTL layout on the physical screen**: page order, swipe direction, mirrored tiles, and the top bar. Only scoped.

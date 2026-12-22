@@ -93,6 +93,16 @@ class HebrewLetters(unittest.TestCase):
             start = CORE.index('    id: ' + font + '\n')
             end = re.compile(r'(?m)^  - file: |^\S').search(CORE, start)
             block = CORE[CORE.rindex('\n  - file: ', 0, start):end.start() if end else None]
+            if '${TILE_NAME_FONT_FILE}' in block:
+                # A tile's name: its weight is the look's, and its Hebrew follows it (TILE_NAME_HEBREW_FONT_FILE).
+                self.assertIn('      - file: "${FONT_DIR}/${TILE_NAME_HEBREW_FONT_FILE}"\n'
+                              '        glyphs: ["${SCRIPT_GLYPHS_NOTO}"]', block, font)
+                for look in ('standard', 'compact'):
+                    roboto = re.search(r'TILE_NAME_FONT_FILE: "([^"]+)"', (ROOT / f'packages/looks/{look}.yaml').read_text()).group(1)
+                    noto = re.search(r'TILE_NAME_HEBREW_FONT_FILE: "([^"]+)"', (ROOT / f'packages/looks/{look}.yaml').read_text()).group(1)
+                    self.assertEqual(noto, roboto.replace('Roboto', 'NotoSansHebrew'), look)
+                    self.assertTrue((ROOT / 'fonts' / noto).exists(), noto)
+                continue
             weight = re.search(r'Roboto-(\d+)\.ttf', block).group(1)
             self.assertIn('      - file: "${FONT_DIR}/NotoSansHebrew-' + weight + '.ttf"\n'
                           '        glyphs: ["${SCRIPT_GLYPHS_NOTO}"]', block, font)

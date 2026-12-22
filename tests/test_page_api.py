@@ -14,7 +14,8 @@ from layout_migrations import migrate_legacy
 from page_layout import LayoutError
 from core import Grid
 import catalogue
-from server import create_app, status_text
+from routes.inventory import status_text
+from server import create_app
 
 
 class PageApiTests(unittest.IsolatedAsyncioTestCase):
@@ -44,7 +45,7 @@ class PageApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_screen_without_tiles_hears_so_in_its_hello(self):
         # Firmware 0.45.0 shows "Choose your tiles" instead of "Waiting for Tessera" while the app has none for it.
-        from server import Manager
+        from manager import Manager
         screen = {**self.manager.screen('text.screen'), 'device_id': 'test-device'}
         sent = []
         async def answer(message):
@@ -117,6 +118,24 @@ class PageApiTests(unittest.IsolatedAsyncioTestCase):
             response = await self.client.put('/api/screens/text.screen', headers=self.headers, json=request)
         self.assertEqual(response.status, 400)
         self.assertIn('20', (await response.json())['error'])
+
+    async def test_a_template_tile_on_a_build_without_it_is_refused_with_why(self):
+        # GitHub #538: a 4 MB build (the lite tier) has no template tile. Its firmware is new, so the editor's save says the
+        # tile needs 8 MB of flash, not to install a firmware the screen already runs, and nothing is saved.
+        from page_delivery import Sender
+        sender = Sender(AsyncMock())
+        sender.last_protocol, sender.protocol, sender.features, sender.last_features = 2, 2, set(), set()
+        self.manager.page_senders['text.screen'] = sender
+        raw = {'title': 'Note', 'tiles': [{'entity': 'screen.text', 'slot': 0, 'name': 'Note', 'options': {'template': 'hi'}}]}
+        before = self.record()
+        document = migrate_legacy(raw, Grid())['layout']
+        request = {'format': 'pages-v2', 'revision': before['revision'], 'layout': document}
+        for firmware, words in (((0, 75, 0), '8 MB'), ((0, 57, 0), '0.58.0')):
+            with patch.object(self.manager, 'firmware_version', return_value=firmware):
+                response = await self.client.put('/api/screens/text.screen', headers=self.headers, json=request)
+            self.assertEqual(response.status, 400)
+            self.assertIn(words, (await response.json())['error'])
+        self.assertEqual(self.record(), before, 'nothing saved')
 
     async def test_a_layout_past_the_screens_memory_still_saves(self):
         # Firmware 0.34.0+ says how much memory it has for tiles. Since app 0.4.61 that is a warning in the editor, not a
@@ -417,7 +436,7 @@ class PageApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_old_export_runs_the_isolated_importer_with_an_explicit_grid(self):
         old = {'esp_screens_layout': 1, 'title': 'Old export', 'tiles': [{'entity': 'light.a', 'slot': 5}]}
-        with patch('server.migrate_legacy', wraps=migrate_legacy) as migration:
+        with patch('routes.layouts.migrate_legacy', wraps=migrate_legacy) as migration:
             result = await self.post_import(old, {'columns': 3, 'rows': 3})
             self.assertEqual(result.status, 200)
             self.assertEqual(migration.call_args.args[1], Grid(3, 3))
@@ -470,7 +489,7 @@ class PageApiTests(unittest.IsolatedAsyncioTestCase):
         from page_delivery import Refused
         record = self.record(); before = self.path.read_bytes()
         record['layout']['title'] = 'Oversized configuration'
-        with patch('server.page_delivery.prepare', side_effect=Refused('Message too large')):
+        with patch('page_delivery.prepare', side_effect=Refused('Message too large')):
             with self.assertRaisesRegex(LayoutError, 'Message too large'):
                 self.manager.save_pages('text.screen', {'format': 'pages-v2', 'revision': record['revision'], 'layout': record['layout']})
         self.assertEqual(self.path.read_bytes(), before)

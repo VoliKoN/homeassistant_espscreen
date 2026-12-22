@@ -8,6 +8,7 @@ and builds as it always did: ccache only answers a compile it has the exact inpu
 costs time and never makes different firmware. A board without a cache, a cache of another ESPHome, no network or a
 download over TIME_LIMIT: the build simply runs without it, as before.
 """
+import functools
 import asyncio
 import hashlib
 import json
@@ -18,14 +19,14 @@ import shutil
 import tarfile
 import time
 
-from core import REPO
+from core import UPSTREAM
 
 LOG = logging.getLogger('screen_manager')
 
 TAG = 'build-cache'
 # The release's asset list; ESP_SCREENS_BUILD_CACHE points elsewhere (a local test) or turns this off ('off', which
 # the GitHub job that makes the caches sets: it has to start from an empty one).
-RELEASE = 'https://api.github.com/repos/' + REPO.removeprefix('https://github.com/') + f'/releases/tags/{TAG}'
+RELEASE = 'https://api.github.com/repos/' + UPSTREAM.removeprefix('https://github.com/') + f'/releases/tags/{TAG}'
 TIME_LIMIT = 300  # seconds for the whole download; past it the build goes on without
 # Recorded per board in the cache folder: which published cache was unpacked, so the same one is not fetched again.
 MARKER = '.esp-screens-build-cache.json'
@@ -41,6 +42,7 @@ def asset_name(board, esphome):
     return f'ccache-{board}-esphome-{esphome}.tar.gz'
 
 
+@functools.lru_cache(maxsize=1)  # it never changes while the app runs, and looking it up reads every package
 def esphome_version():
     try:
         from importlib.metadata import version

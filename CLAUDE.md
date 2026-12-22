@@ -26,9 +26,9 @@ Read these before doing anything:
 
 | Branch | What it is | Rules |
 |---|---|---|
-| `main` | Mirror of upstream `main`, plus this file, FORK.md and `.claude/skills/` | Update only by merging `upstream/main`. Nightly CI runs here. |
+| `main` | Mirror of upstream `main`, plus this file, FORK.md and `.claude/skills/` | Update only by merging `upstream/main`. A push here builds every board in CI (3 to 4 hours). |
 | `hebrew` | The Hebrew work on top of upstream `dev`. **This is the branch a future upstream pull request would come from.** | Must stay upstream-clean: no fork-only changes, no CLAUDE.md, FORK.md or `.claude/`. |
-| `hebrew-screen` | `hebrew` + fork-only changes (packages point at this fork, the fork's Docker image workflow). **This is what Nevo runs.** | Gets `hebrew` merged in, never the other way round. |
+| `hebrew-screen` | `hebrew` + fork-only changes (packages and new screens point at this fork's `hebrew-screen`, the fork's Docker image and Hebrew firmware workflows). **This is what Nevo runs.** | Gets `hebrew` merged in, never the other way round. |
 | `ci-hebrew-long`, `ci-baseline-dev` | Old temporary CI experiments | Safe to delete. |
 
 Remotes: `origin` = the fork, `upstream` = `https://github.com/MaxGramser/homeassistant_espscreen.git` (add it if missing).
@@ -58,5 +58,6 @@ python3 tools/i18n.py check                            # every language, Hebrew 
 python3 tools/i18n.py lint && python3 tools/i18n.py header --check
 python3 tools/generate_entries.py --check              # entries current (on hebrew-screen they point at this fork)
 cd web && npm ci && npm test && npm run build          # the editor; commit screen_manager/app/static with it
-gh workflow run ci.yml --ref hebrew-screen             # full CI on a branch (push alone only runs it on main)
+gh workflow run ci.yml --ref hebrew-screen             # CI checks + 4 sample boards on a branch
+gh workflow run fork-hebrew-firmware.yml --ref hebrew-screen   # a Hebrew build of the Guition and the CYD
 ```
