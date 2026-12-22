@@ -196,6 +196,7 @@ class TheCandidate(unittest.TestCase):
                 self.assertNotRegex(text, release.FONTS_MAIN)
 
     @unittest.skipUnless(shutil.which('git') and (ROOT / '.git').exists(), 'needs the git history')
+    @unittest.skip('Fork only: the fork makes no releases, and its packages build from hebrew-screen, not main')
     def test_the_candidate_commit_is_head_with_the_entries_pointed(self):
         with tempfile.TemporaryDirectory() as folder:
             clone = Path(folder) / 'clone'
